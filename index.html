@@ -1,0 +1,1059 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="origin">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%98%95%3C/text%3E%3C/svg%3E">
+<title>我們的咖啡廳地圖</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<style>
+html{color-scheme:light}
+body{margin:0}
+/* Layout: full-height app. Header on top, then a list column beside the map; on phones the list is a bottom sheet. */
+:root{
+  --bg:#f4f2ee; --card:#ffffff; --ink:#2a2521; --sub:#74675d;
+  --accent:#9a5a2c; --on-accent:#ffffff; --accent-soft:#f1e4d5;
+  --line:#e3dcd2; --danger:#b3392f; --shade:rgba(0,0,0,.4);
+  --tile-filter:none;
+  --font:-apple-system,"PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#1c1917; --card:#26221f; --ink:#efe9e2; --sub:#aa9e93;
+    --accent:#dc9a60; --on-accent:#1c1917; --accent-soft:#3a2e24;
+    --line:#3a3430; --danger:#f08a80; --shade:rgba(0,0,0,.6);
+    --tile-filter:brightness(.78) contrast(1.05) saturate(.8);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#1c1917; --card:#26221f; --ink:#efe9e2; --sub:#aa9e93;
+  --accent:#dc9a60; --on-accent:#1c1917; --accent-soft:#3a2e24;
+  --line:#3a3430; --danger:#f08a80; --shade:rgba(0,0,0,.6);
+  --tile-filter:brightness(.78) contrast(1.05) saturate(.8);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);
+  font-family:var(--font);line-height:1.55;font-size:15px}
+
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;position:relative;z-index:1000;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  background:var(--card);border-bottom:1px solid var(--line)}
+header h1{margin:0;font-size:18px;font-weight:700;display:flex;align-items:baseline;gap:10px;min-width:0}
+header .count{color:var(--sub);font-size:13px;font-weight:400;font-variant-numeric:tabular-nums}
+.tools{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);
+  padding:6px 12px;border-radius:8px}
+button:hover{background:var(--accent-soft)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+button.primary:hover{filter:brightness(1.08)}
+button:disabled{opacity:.55;cursor:default}
+#listBtn{display:none}
+
+.banner{padding:6px max(16px,env(safe-area-inset-right,0px)) 6px max(16px,env(safe-area-inset-left,0px));
+  background:var(--accent-soft);font-size:13px}
+
+#app{flex:1;display:flex;min-height:0;position:relative}
+#side{width:310px;overflow:auto;background:var(--card);border-right:1px solid var(--line)}
+#side .item{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;
+  padding:10px 16px;background:transparent}
+#side .item:hover{background:var(--accent-soft)}
+#side .item b{display:block;font-size:15px}
+#side .item span{color:var(--sub);font-size:12px}
+#side .empty{padding:20px 16px;color:var(--sub);font-size:14px}
+#side .empty strong{display:block;color:var(--ink);font-size:15px;margin-bottom:4px}
+#map{flex:1;min-width:0;background:var(--bg)}
+
+.pin{background:none;border:0}
+.pin .drop{width:34px;height:34px;background:var(--accent);border:2px solid var(--card);
+  border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 2px 6px rgba(0,0,0,.35);
+  display:flex;align-items:center;justify-content:center}
+.pin .drop span{transform:rotate(45deg);font-size:16px;line-height:1}
+
+.leaflet-tile-pane{filter:var(--tile-filter)}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--card);color:var(--ink)}
+.leaflet-container a.leaflet-popup-close-button{color:var(--sub)}
+.leaflet-bar a,.leaflet-bar a:hover{background:var(--card);color:var(--ink);border-color:var(--line)}
+.leaflet-control-attribution{background:var(--card)!important;color:var(--sub)!important}
+.leaflet-control-attribution a{color:var(--accent)!important}
+.leaflet-container{font-family:var(--font)}
+.leaflet-popup-content{margin:12px 14px;width:min(270px,68vw)!important}
+
+.pop h3{margin:0 0 2px;font-size:16px;font-weight:700}
+.pop .meta{color:var(--sub);font-size:12px}
+.pop .date{display:inline-block;background:var(--accent-soft);color:var(--accent);border-radius:6px;
+  padding:1px 8px;font-size:13px;font-weight:700;margin:4px 6px 4px 0;font-variant-numeric:tabular-nums}
+.pop p{margin:6px 0;font-size:13px}
+.pop .note{border-left:3px solid var(--accent);background:var(--accent-soft);padding:4px 8px;border-radius:4px;white-space:pre-wrap}
+.pop .cap{margin:8px 0 0;font-size:12px;color:var(--sub)}
+.pop .strip{display:flex;gap:6px;overflow-x:auto;margin:4px 0 6px}
+.pop .strip img{height:90px;width:auto;max-width:200px;object-fit:cover;border-radius:8px;flex:0 0 auto;cursor:zoom-in}
+.pop .acts{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:13px;gap:8px;flex-wrap:wrap}
+.pop .acts .l{flex:1;min-width:0}
+.leaflet-container .pop a{color:var(--accent);text-decoration:none}
+.pop .edit{padding:3px 10px;font-size:13px;border-color:var(--accent);color:var(--accent)}
+.pop .del{border:0;background:none;color:var(--danger);font-size:12px;padding:3px 4px}
+.pop .del:hover{background:none;text-decoration:underline}
+
+dialog{border:0;border-radius:14px;padding:18px;width:min(560px,calc(100vw - 32px));max-height:92vh;overflow:auto;
+  box-shadow:0 10px 40px rgba(0,0,0,.35);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:var(--shade)}
+dialog h2{margin:0 0 6px;font-size:17px}
+dialog p.hint{margin:0 0 8px;color:var(--sub);font-size:13px}
+#paste{width:100%;height:210px;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);color:var(--ink);
+  border:1px solid var(--line);border-radius:8px;padding:8px;resize:vertical}
+.field{margin:10px 0}
+.field>label,.field>.lab{display:block;font-size:13px;color:var(--sub);margin-bottom:3px}
+.field input[type=date]{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+#note{width:100%;height:110px;font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;resize:vertical}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin-top:8px}
+.thumb{position:relative}
+.thumb img{width:100%;height:92px;object-fit:cover;border-radius:8px;display:block}
+.thumb button{position:absolute;right:3px;top:3px;width:26px;height:26px;border-radius:50%;
+  padding:0;line-height:1;background:rgba(0,0,0,.68);color:#fff;border:0;font-size:15px}
+.thumb.new::after{content:"新";position:absolute;left:4px;bottom:4px;background:var(--accent);
+  color:var(--on-accent);font-size:11px;padding:0 6px;border-radius:4px}
+.addPhoto{display:inline-block}
+.addPhoto input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.addPhoto span{display:inline-block;border:1px dashed var(--accent);color:var(--accent);
+  padding:6px 12px;border-radius:8px;cursor:pointer;font-size:14px}
+.addPhoto input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;align-items:center;flex-wrap:wrap}
+.row .grow{flex:1;min-width:0}
+.err{color:var(--danger);font-size:13px}
+.fileLine{font-size:13px;color:var(--sub);margin-top:6px}
+#lb{padding:0;background:transparent;width:auto;max-width:96vw;box-shadow:none;overflow:visible}
+#lb img{display:block;max-width:96vw;max-height:92vh;border-radius:8px;cursor:zoom-out}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2a2521;color:#fff;
+  padding:8px 16px;border-radius:20px;font-size:14px;opacity:0;pointer-events:none;
+  transition:opacity .25s;z-index:3000;max-width:90vw;text-align:center}
+#toast.show{opacity:1}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+
+@media (max-width:700px){
+  #listBtn{display:inline-block}
+  #side{position:absolute;left:0;right:0;bottom:0;width:auto;max-height:48%;z-index:900;
+    border-right:0;border-top:1px solid var(--line);display:none}
+  #side.open{display:block}
+  header h1{font-size:17px}
+}
+
+/* 登入 */
+.field input[type=email],.field input[type=password]{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);
+  border-radius:8px;background:var(--bg);color:var(--ink)}
+button.linkbtn{border:0;background:none;color:var(--accent);padding:6px 4px;text-decoration:underline}
+button.linkbtn:hover{background:none}
+.info{color:var(--accent);font-size:13px;margin:6px 0 0;min-height:1px}
+#logoutBtn{color:var(--sub)}
+@media (max-width:700px){ input,textarea{font-size:16px!important} }
+</style>
+</head>
+<body>
+<header>
+  <h1>☕ 我們的咖啡廳地圖 <span class="count" id="count"></span></h1>
+  <div class="tools">
+    <button id="listBtn" type="button">清單</button>
+    <button id="exportBtn" type="button">匯出備份</button>
+    <button id="addBtn" class="primary" type="button">＋ 新增店家</button>
+    <button id="logoutBtn" type="button" hidden>登出</button>
+  </div>
+</header>
+<div id="status" class="banner" hidden></div>
+<div id="app">
+  <aside id="side"><div class="empty">讀取中…</div></aside>
+  <div id="map"></div>
+</div>
+
+<!-- 登入 -->
+<dialog id="loginDlg">
+  <form id="loginForm">
+    <h2 id="loginTitle">登入</h2>
+    <p class="hint">這是只有我們兩個人的地圖，登入後才看得到。</p>
+    <div class="field"><label for="loginEmail">Email</label>
+      <input type="email" id="loginEmail" autocomplete="username" required></div>
+    <div class="field"><label for="loginPass">密碼</label>
+      <input type="password" id="loginPass" autocomplete="current-password" required></div>
+    <p class="info" id="loginInfo" role="status"></p>
+    <div class="row">
+      <span class="err grow" id="loginErr" role="alert"></span>
+      <button type="button" id="loginSwitch" class="linkbtn">第一次使用？建立帳號</button>
+      <button type="submit" id="loginSubmit" class="primary">登入</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 新增店家 -->
+<dialog id="dlg">
+  <h2>新增店家</h2>
+  <p class="hint">貼上 <b>Google 地圖的完整網址</b>（可一行一個），網頁會自動取得店名和位置，加完直接讓你填日期、心得和照片。<br>
+  想要 Google 的照片、簡介和評分，請把網址傳給 Claude，再貼上它給你的 JSON。舊版的「匯出備份」內容也可以貼在這裡，或用下面的按鈕選檔案。<br>
+  同一間店再貼一次，不會蓋掉你們自己填的內容。</p>
+  <textarea id="paste" spellcheck="false" placeholder='https://www.google.com/maps/place/...
+
+或貼上 JSON：
+{
+  "name": "店名",
+  "date": "2026-12-20",
+  "lat": 25.0334,
+  "lng": 121.5650,
+  "address": "地址",
+  "summary": "簡短介紹",
+  "rating": 4.5,
+  "photos": ["https://..."],
+  "maps_url": "https://www.google.com/maps/place/..."
+}'></textarea>
+  <div class="fileLine">
+    <label class="addPhoto"><input type="file" id="importFile" accept=".json,application/json"><span>選擇備份檔…</span></label>
+    <span id="importName"></span>
+  </div>
+  <div class="row">
+    <span class="err grow" id="err"></span>
+    <button id="cancel" type="button">取消</button>
+    <button id="save" class="primary" type="button">加入地圖</button>
+  </div>
+</dialog>
+
+<!-- 編輯日期 / 心得 / 照片 -->
+<dialog id="editDlg">
+  <h2 id="editTitle">編輯</h2>
+  <div class="field"><label for="editDate">造訪日期</label><input type="date" id="editDate"></div>
+  <div class="field"><label for="note">我們的心得</label>
+    <textarea id="note" maxlength="600" placeholder="點了什麼、好不好喝、下次想試什麼…"></textarea></div>
+  <div class="field" id="photoField"><span class="lab">我們拍的照片</span>
+    <label class="addPhoto"><input type="file" id="editFiles" accept="image/*" multiple><span>＋ 選擇照片</span></label>
+    <span id="busy" style="font-size:13px;color:var(--sub);margin-left:8px"></span>
+    <div class="thumbs" id="editThumbs"></div></div>
+    <div class="row">
+    <span class="err grow" id="editErr"></span>
+    <button id="editCancel" type="button">取消</button>
+    <button id="editSave" class="primary" type="button">儲存</button>
+  </div>
+</dialog>
+
+<!-- 刪除確認 -->
+<dialog id="delDlg">
+  <h2>刪除這間店？</h2>
+  <p class="hint" id="delText"></p>
+  <div class="row">
+    <span class="err grow" id="delErr"></span>
+    <button id="delCancel" type="button">取消</button>
+    <button id="delOk" type="button" style="background:var(--danger);border-color:var(--danger);color:#fff">刪除</button>
+  </div>
+</dialog>
+
+<!-- 看大圖 -->
+<dialog id="lb"><img id="lbImg" alt=""></dialog>
+<div id="toast" role="status"></div>
+
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const safeUrl = (u) => (/^https?:\/\//i.test(String(u || "")) ? String(u) : "");
+  const safeData = (u) => (/^data:image\/(jpeg|png|webp|gif);base64,/i.test(String(u || "")) ? String(u) : "");
+  const BUCKET = "cafe-photos";
+  const FULL_EDGE = 1600, THUMB_EDGE = 480;
+
+  function toast(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => t.classList.remove("show"), 3200);
+  }
+  function showStatus(msg) { const b = $("status"); b.textContent = msg; b.hidden = !msg; }
+
+  const errText = (e) => {
+    const m = String((e && (e.message || e.error_description)) || e || "");
+    if (/failed to fetch|networkerror|load failed|network request failed/i.test(m))
+      return navigator.onLine === false ? "沒有網路連線。"
+        : "連不上 Supabase。網路正常的話，可能是專案閒置被暫停了，請到 Supabase 後台按「Resume project」。";
+    if (/row-level security|permission denied/i.test(m)) return "沒有權限。請確認已經登入，而且 setup.sql 已經在 Supabase 執行過。";
+    if (/jwt expired/i.test(m)) return "登入已過期，請重新整理頁面。";
+    if (/could not find the table|does not exist/i.test(m)) return "找不到資料表，請先在 Supabase 的 SQL Editor 執行 setup.sql。";
+    if (/bucket not found/i.test(m)) return "找不到照片空間 cafe-photos，請先執行 setup.sql。";
+    return m || "發生不明錯誤。";
+  };
+  const authErr = (e) => {
+    const m = String((e && e.message) || e || "");
+    if (/invalid login credentials/i.test(m)) return "帳號或密碼不對。";
+    if (/email not confirmed/i.test(m)) return "這個帳號還沒確認信箱，請先點確認信裡的連結。";
+    if (/signups? (are |is )?(not allowed|disabled)|signup.*disabled/i.test(m)) return "目前不開放註冊。這個地圖只有已經建好的帳號能登入。";
+    if (/already registered|already been registered/i.test(m)) return "這個 email 已經註冊過了，請改用登入。";
+    if (/password should be at least|weak password/i.test(m)) return "密碼太短，至少要 6 個字元。";
+    if (/unable to validate email|invalid format|invalid email/i.test(m)) return "email 格式不對。";
+    if (/rate limit|too many/i.test(m)) return "嘗試太多次了，請等幾分鐘再試。";
+    return errText(e);
+  };
+
+  if (typeof L === "undefined") {
+    $("map").innerHTML = '<p style="padding:20px">地圖套件載入失敗，請確認 vendor 資料夾有一起上傳。</p>';
+    return;
+  }
+
+  // ── 圖片工具 ──────────────────────────────────────────────────────
+  function blobToDataURL(blob) {
+    return new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(r.result);
+      r.onerror = () => rej(r.error);
+      r.readAsDataURL(blob);
+    });
+  }
+  function dataURLToBlob(d) {
+    const m = /^data:([^;]+);base64,(.*)$/.exec(d);
+    if (!m) throw new Error("圖片資料格式不對");
+    const bin = atob(m[2]);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: m[1] });
+  }
+  function loadImage(file) {
+    return new Promise((res, rej) => {
+      const u = URL.createObjectURL(file);
+      const im = new Image();
+      im.onload = () => { URL.revokeObjectURL(u); res(im); };
+      im.onerror = () => { URL.revokeObjectURL(u); rej(new Error("無法讀取「" + (file.name || "圖片") + "」，格式可能不支援。")); };
+      im.src = u;
+    });
+  }
+  async function shrink(file, maxEdge, quality) {
+    const im = await loadImage(file);
+    const s = Math.min(1, maxEdge / Math.max(im.naturalWidth, im.naturalHeight));
+    const w = Math.max(1, Math.round(im.naturalWidth * s)), h = Math.max(1, Math.round(im.naturalHeight * s));
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    c.getContext("2d").drawImage(im, 0, 0, w, h);
+    return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("圖片轉換失敗"))), "image/jpeg", quality));
+  }
+  const hex32 = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+
+  // ── 店家資料格式 ──────────────────────────────────────────────────
+  function hash(s) {
+    let a = 5381, b = 0;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      a = ((a * 33) ^ c) >>> 0;
+      b = (Math.imul(b, 31) + c) >>> 0;
+    }
+    return a.toString(36) + b.toString(36);
+  }
+  const idOf = (c) => c.name.trim().toLowerCase() + "|" + c.lat.toFixed(3) + "," + c.lng.toFixed(3);
+  const docIdOf = (c) => "c_" + hash(idOf(c));
+
+  // 接受 2026-05-20、20260520、2026/5/20、2026.5.20，其他格式當作沒填
+  function cleanDate(s) {
+    s = String(s || "").trim();
+    let m = /^(\d{4})(\d{2})(\d{2})$/.exec(s) || /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/.exec(s);
+    if (!m) return "";
+    const mo = +m[2], d = +m[3];
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return "";
+    return m[1] + "-" + String(mo).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+  }
+  function normalize(o) {
+    if (!o || typeof o !== "object") throw new Error("格式不對，需要是 JSON 物件。");
+    const name = String(o.name || "").trim();
+    const lat = Number(o.lat), lng = Number(o.lng);
+    if (!name) throw new Error("缺少 name（店名）。");
+    if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180)
+      throw new Error(`「${name}」的 lat / lng 不是有效座標。`);
+    const rating = Number(o.rating);
+    return {
+      name: name.slice(0, 200), lat, lng,
+      date: cleanDate(o.date),
+      address: String(o.address || "").trim().slice(0, 300),
+      summary: String(o.summary || "").trim().slice(0, 2000),
+      note: String(o.note || "").trim().slice(0, 600),
+      rating: isFinite(rating) && rating > 0 && rating <= 5 ? rating : null,
+      photos: (Array.isArray(o.photos) ? o.photos : []).map(safeUrl).filter(Boolean).slice(0, 8),
+      maps_url: safeUrl(o.maps_url).slice(0, 2000),
+      myPhotos: (Array.isArray(o.myPhotos) ? o.myPhotos : []).map(safeData).filter(Boolean),
+    };
+  }
+  const toDoc = (c) => ({
+    name: c.name, lat: c.lat, lng: c.lng, date: c.date, address: c.address, summary: c.summary,
+    note: c.note, rating: c.rating, photos: c.photos, maps_url: c.maps_url,
+  });
+  // 再貼一次同一間店：新資料有值才更新，空的欄位保留原本內容
+  function mergeCafe(old, inc) {
+    const out = Object.assign({}, old || {}, inc);
+    if (old) {
+      ["date", "address", "summary", "note", "maps_url"].forEach((k) => { if (!inc[k] && old[k]) out[k] = old[k]; });
+      if (!inc.photos.length) out.photos = old.photos;
+      if (inc.rating == null) out.rating = old.rating;
+    }
+    delete out.myPhotos;
+    return out;
+  }
+  const todayStr = () => {
+    const d = new Date(), p = (n) => String(n).padStart(2, "0");
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+  };
+
+  // ── 設定與狀態 ────────────────────────────────────────────────────
+  const CFG = window.CAFE_CONFIG || {};
+  const cfgUrl = String(CFG.SUPABASE_URL || "").trim(), cfgKey = String(CFG.SUPABASE_KEY || "").trim();
+  const cfgOk = /^https:\/\/[^\s/]+\/?$/i.test(cfgUrl) && cfgKey.length > 20 && !/YOUR/i.test(cfgUrl + cfgKey);
+
+  let sb = null, userId = null, booted = false, loaded = false, fitted = false;
+  const cafes = new Map();      // id → 店家
+  let photosBy = new Map();     // id → [{id, path, thumb, t}]
+  const markers = new Map();
+  const urlCache = new Map();   // 照片路徑 → {url, exp}（簽名網址，24 小時）
+  const urlOf = (path) => { const c = urlCache.get(path); return c ? c.url : ""; };
+
+  // ── 地圖（OpenStreetMap 圖磚）─────────────────────────────────────
+  const map = L.map("map").setView([23.7, 121], 7);
+  (function () {
+    let ok = 0, bad = 0, warned = false;
+    const t = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+    });
+    t.on("tileload", () => { ok++; });
+    t.on("tileerror", () => {
+      bad++;
+      if (!ok && bad >= 3 && !warned) { warned = true; toast("底圖載入失敗，請確認這台裝置有網路。大頭針和清單仍然可以使用。"); }
+    });
+    t.addTo(map);
+  })();
+  const layer = L.layerGroup().addTo(map);
+  const icon = L.divIcon({
+    className: "pin", html: '<div class="drop"><span>☕</span></div>',
+    iconSize: [34, 34], iconAnchor: [17, 34], popupAnchor: [0, -32],
+  });
+  setTimeout(() => map.invalidateSize(), 200);
+
+  // ── 彈窗 ──────────────────────────────────────────────────────────
+  function popupHTML(id) {
+    const c = cafes.get(id);
+    if (!c) return "";
+    const mine = (photosBy.get(id) || []).map((p) => ({ t: urlOf(p.thumb), path: p.path })).filter((x) => x.t);
+    const mineHTML = mine.length
+      ? `<p class="cap">📷 我們的照片</p><div class="strip">${mine.map((m) =>
+          `<img src="${esc(m.t)}" data-path="${esc(m.path)}" alt="" loading="lazy">`).join("")}</div>` : "";
+    const googleHTML = c.photos.length
+      ? `<p class="cap">店家照片</p><div class="strip">${c.photos.map((p) =>
+          `<img src="${esc(p)}" data-full="${esc(p)}" alt="" loading="lazy" referrerpolicy="no-referrer">`).join("")}</div>` : "";
+    const rating = c.rating ? `<span class="meta">★ ${esc(c.rating)}</span>` : "";
+    return `<div class="pop">
+      <h3>${esc(c.name)}</h3>
+      <div class="date">📅 ${esc(c.date || "日期未填")}</div>${rating}
+      ${mineHTML}
+      ${c.note ? `<p class="note">${esc(c.note)}</p>` : ""}
+      ${googleHTML}
+      ${c.address ? `<div class="meta">${esc(c.address)}</div>` : ""}
+      ${c.summary ? `<p>${esc(c.summary)}</p>` : ""}
+      <div class="acts">
+        <span class="l">${c.maps_url ? `<a href="${esc(c.maps_url)}" target="_blank" rel="noopener">在 Google 地圖開啟 →</a>` : ""}</span>
+        <button class="edit" type="button" data-id="${esc(id)}">✏️ 編輯</button>
+        <button class="del" type="button" data-id="${esc(id)}">刪除</button>
+      </div></div>`;
+  }
+  function dropImg(im) {
+    const strip = im.parentNode;
+    im.remove();
+    if (strip && !strip.children.length) {
+      const cap = strip.previousElementSibling;
+      if (cap && cap.classList.contains("cap")) cap.remove();
+      strip.remove();
+    }
+  }
+  function wireImages(root) {
+    if (!root) return;
+    root.querySelectorAll(".strip img").forEach((im) => {
+      if (im.complete && im.naturalWidth === 0 && im.getAttribute("src")) { dropImg(im); return; }
+      im.addEventListener("error", () => dropImg(im), { once: true });
+    });
+  }
+  map.on("popupopen", (e) => {
+    const el = e.popup.getElement();
+    if (!el) return;
+    wireImages(el);
+    el.onclick = (ev) => {
+      const t = ev.target;
+      if (!(t instanceof Element)) return;
+      const img = t.closest(".strip img");
+      if (img) { openLightbox(img); return; }
+      const ed = t.closest("button.edit");
+      if (ed) { openEdit(ed.dataset.id, false); return; }
+      const del = t.closest("button.del");
+      if (del) askDelete(del.dataset.id);
+    };
+  });
+
+  function upsertMarker(id) {
+    const c = cafes.get(id);
+    if (!c) return;
+    let mk = markers.get(id);
+    if (!mk) {
+      // 內容用函式：每次打開彈窗都用最新的資料和照片網址重畫
+      mk = L.marker([c.lat, c.lng], { icon, title: c.name }).bindPopup(() => popupHTML(id), { maxWidth: 300, maxHeight: 440 });
+      mk.addTo(layer);
+      markers.set(id, mk);
+    } else {
+      mk.setLatLng([c.lat, c.lng]);
+      refreshPopup(id);
+    }
+  }
+  function refreshPopup(id) {
+    const mk = markers.get(id);
+    if (mk && mk.isPopupOpen()) {
+      mk.getPopup().update();
+      wireImages(mk.getPopup().getElement());
+    }
+  }
+  function removeMarker(id) {
+    const mk = markers.get(id);
+    if (!mk) return;
+    layer.removeLayer(mk);
+    markers.delete(id);
+  }
+
+  // ── 側邊清單 ──────────────────────────────────────────────────────
+  function sortedCafes() {
+    return Array.from(cafes.entries()).map(([id, c]) => ({ id, c }))
+      .sort((a, b) => (b.c.date || "").localeCompare(a.c.date || "") || a.c.name.localeCompare(b.c.name));
+  }
+  function renderSide() {
+    const side = $("side");
+    const list = sortedCafes();
+    side.textContent = "";
+    $("count").textContent = list.length ? `共 ${list.length} 間` : "";
+    if (!userId) { side.innerHTML = '<div class="empty">請先登入。</div>'; return; }
+    if (!loaded && !list.length) { side.innerHTML = '<div class="empty">讀取中…</div>'; return; }
+    if (!list.length) {
+      side.innerHTML = '<div class="empty"><strong>還沒有店家</strong>按右上角「＋ 新增店家」，貼上 Google 地圖的網址，第一個大頭針就會出現在地圖上。</div>';
+      return;
+    }
+    list.forEach(({ id, c }) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "item";
+      const t = document.createElement("b"); t.textContent = c.name;
+      const s = document.createElement("span"); s.textContent = (c.date || "日期未填") + (c.address ? " · " + c.address : "");
+      b.append(t, s);
+      b.onclick = () => {
+        map.flyTo([c.lat, c.lng], Math.max(map.getZoom(), 16), { duration: 0.6 });
+        const mk = markers.get(id);
+        if (mk) mk.openPopup();
+        $("side").classList.remove("open");
+      };
+      side.appendChild(b);
+    });
+  }
+  function fitAll() {
+    const pts = Array.from(cafes.values()).map((c) => [c.lat, c.lng]);
+    if (!pts.length) return;
+    if (pts.length === 1) map.setView(pts[0], 16);
+    else map.fitBounds(L.latLngBounds(pts).pad(0.2), { maxZoom: 16 });
+  }
+
+  // ── 看大圖（先顯示縮圖，原圖簽好網址後再換上）────────────────────
+  let lbToken = 0;
+  $("lb").addEventListener("click", () => { lbToken++; $("lb").close(); });
+  async function openLightbox(img) {
+    const tok = ++lbToken;
+    $("lbImg").src = img.dataset.full || img.currentSrc || img.src;
+    $("lb").showModal();
+    const path = img.dataset.path;
+    if (!path) return;
+    try {
+      await sign([path]);
+      const u = urlOf(path);
+      if (u && tok === lbToken && $("lb").open) $("lbImg").src = u;
+    } catch (e) { /* 原圖載入失敗就維持縮圖 */ }
+  }
+
+  // ── 資料存取（Supabase）───────────────────────────────────────────
+  const chk = (res) => { if (res.error) throw res.error; return res.data; };
+
+  async function fetchRows(table, cols, orders) {
+    const out = [], PAGE = 1000;
+    for (let from = 0; ; from += PAGE) {
+      let q = sb.from(table).select(cols).range(from, from + PAGE - 1);
+      orders.forEach((o) => { q = q.order(o, { ascending: true }); });
+      const rows = chk(await q) || [];
+      out.push(...rows);
+      if (rows.length < PAGE) break;
+    }
+    return out;
+  }
+  // 為照片路徑取得簽名網址；回傳這次「更新」了幾個已經有的網址
+  async function sign(paths) {
+    const now = Date.now(), TTL = 86400;
+    const need = Array.from(new Set(paths)).filter((p) => { const c = urlCache.get(p); return !c || c.exp - now < 2 * 3600e3; });
+    let renewed = 0;
+    for (let i = 0; i < need.length; i += 100) {
+      const chunk = need.slice(i, i + 100);
+      const data = chk(await sb.storage.from(BUCKET).createSignedUrls(chunk, TTL)) || [];
+      data.forEach((r) => {
+        if (r && r.signedUrl && !r.error) {
+          if (urlCache.has(r.path)) renewed++;
+          urlCache.set(r.path, { url: r.signedUrl, exp: now + TTL * 1000 });
+        }
+      });
+    }
+    return renewed;
+  }
+
+  async function loadOnce() {
+    const [cafeRows, photoRows] = await Promise.all([
+      fetchRows("cafes", "*", ["id"]),
+      fetchRows("photos", "id,cid,path,thumb_path,t", ["t", "id"]),
+    ]);
+    let renewed = 0;
+    try { renewed = await sign(photoRows.map((p) => p.thumb_path)); }
+    catch (e) { showStatus("照片網址取得失敗：" + errText(e)); }
+    applyData({ cafes: cafeRows, photos: photoRows }, renewed > 0);
+  }
+  function applyData(d, forcePopups) {
+    const next = new Map();
+    (d.cafes || []).forEach((o) => {
+      try { const c = normalize(o); delete c.myPhotos; next.set(String(o.id), c); } catch (e) { /* 壞資料略過 */ }
+    });
+    const np = new Map();
+    (d.photos || []).forEach((p) => {
+      if (!np.has(p.cid)) np.set(p.cid, []);
+      np.get(p.cid).push({ id: p.id, path: p.path, thumb: p.thumb_path, t: p.t });
+    });
+    cafes.forEach((c, id) => { if (!next.has(id)) { cafes.delete(id); removeMarker(id); } });
+    next.forEach((c, id) => {
+      const old = cafes.get(id);
+      const changed = !old || JSON.stringify(old) !== JSON.stringify(c);
+      cafes.set(id, c);
+      if (changed) upsertMarker(id);
+    });
+    const sig = (m, k) => (m.get(k) || []).map((p) => p.id).join(",");
+    const prev = photosBy;
+    photosBy = np;
+    new Set([...prev.keys(), ...np.keys()]).forEach((k) => { if (sig(prev, k) !== sig(np, k)) refreshPopup(k); });
+    if (forcePopups) markers.forEach((mk, id) => refreshPopup(id));
+    loaded = true;
+    renderSide();
+    if (!fitted && cafes.size) { fitted = true; fitAll(); }
+  }
+
+  let inflight = null, again = false;
+  function refresh() {
+    if (!userId) return Promise.resolve();
+    if (inflight) { again = true; return inflight; }
+    inflight = (async () => {
+      try { do { again = false; await loadOnce(); } while (again); showStatus(""); }
+      catch (e) { showStatus(errText(e)); throw e; }
+      finally { inflight = null; }
+    })();
+    return inflight;
+  }
+
+  async function saveCafe(id, doc) {
+    chk(await sb.from("cafes").upsert(Object.assign({ id, updated_at: new Date().toISOString() }, doc), { onConflict: "id" }));
+  }
+  async function saveDateNote(id, date, note) {
+    const rows = chk(await sb.from("cafes").update({ date, note, updated_at: new Date().toISOString() }).eq("id", id).select("id"));
+    if (!rows || !rows.length) throw new Error("這間店已經不存在了。");
+  }
+  async function uploadPhoto(cid, full, thumb) {
+    const base = userId + "/" + hex32(), p = base + ".jpg", tp = base + "_t.jpg";
+    const store = sb.storage.from(BUCKET), opt = { contentType: "image/jpeg", upsert: false };
+    chk(await store.upload(p, full, opt));
+    try { chk(await store.upload(tp, thumb, opt)); }
+    catch (e) { await store.remove([p]); throw e; }
+    try { chk(await sb.from("photos").insert({ cid, path: p, thumb_path: tp, t: Date.now() })); }
+    catch (e) { await store.remove([p, tp]); throw e; }
+  }
+  async function removePhoto(pid) {
+    let row = null;
+    photosBy.forEach((list) => { const f = list.find((x) => x.id === pid); if (f) row = f; });
+    chk(await sb.from("photos").delete().eq("id", pid));
+    if (row) { try { await sb.storage.from(BUCKET).remove([row.path, row.thumb]); } catch (e) { /* 殘留檔案不影響使用 */ } }
+  }
+  async function removeCafe(id) {
+    const paths = (photosBy.get(id) || []).flatMap((p) => [p.path, p.thumb]);
+    chk(await sb.from("cafes").delete().eq("id", id));
+    if (paths.length) { try { await sb.storage.from(BUCKET).remove(paths); } catch (e) { /* 同上 */ } }
+  }
+  async function makeBlobs(fileOrBlob) {
+    const full = await shrink(fileOrBlob, FULL_EDGE, 0.85);
+    const thumb = await shrink(full, THUMB_EDGE, 0.8);
+    return { full, thumb };
+  }
+
+  // ── 即時同步 ──────────────────────────────────────────────────────
+  let channel = null, rtTimer = 0;
+  function subscribe() {
+    unsubscribe();
+    const sched = () => { clearTimeout(rtTimer); rtTimer = setTimeout(() => { refresh().catch(() => {}); }, 500); };
+    try {
+      channel = sb.channel("cafe-sync")
+        .on("postgres_changes", { event: "*", schema: "public", table: "cafes" }, sched)
+        .on("postgres_changes", { event: "*", schema: "public", table: "photos" }, sched)
+        .subscribe();
+    } catch (e) { channel = null; /* 即時同步失敗時，靠下面的定時更新 */ }
+  }
+  function unsubscribe() {
+    clearTimeout(rtTimer);
+    if (channel && sb) { try { sb.removeChannel(channel); } catch (e) {} }
+    channel = null;
+  }
+  // 備援：即使即時同步斷線，每 30 秒也會檢查一次
+  setInterval(() => { if (userId && !document.hidden) refresh().catch(() => {}); }, 30000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && userId) refresh().catch(() => {}); });
+
+  // ── 登入 / 登出 ───────────────────────────────────────────────────
+  const loginDlg = $("loginDlg");
+  let mode = "in";
+  function setMode(m) {
+    mode = m;
+    $("loginTitle").textContent = m === "in" ? "登入" : "建立帳號";
+    $("loginSubmit").textContent = m === "in" ? "登入" : "建立帳號";
+    $("loginSwitch").textContent = m === "in" ? "第一次使用？建立帳號" : "已經有帳號？登入";
+    $("loginPass").autocomplete = m === "in" ? "current-password" : "new-password";
+    $("loginErr").textContent = ""; $("loginInfo").textContent = "";
+  }
+  function openLogin() { if (!loginDlg.open) { setMode("in"); loginDlg.showModal(); } }
+  function closeLogin() { if (loginDlg.open) loginDlg.close(); $("loginPass").value = ""; }
+  loginDlg.addEventListener("cancel", (e) => e.preventDefault());
+  loginDlg.addEventListener("close", () => { if (!userId && booted && cfgOk) setTimeout(openLogin, 0); });
+  $("loginSwitch").onclick = () => setMode(mode === "in" ? "up" : "in");
+  $("loginForm").onsubmit = async (ev) => {
+    ev.preventDefault();
+    const email = $("loginEmail").value.trim(), password = $("loginPass").value;
+    $("loginErr").textContent = ""; $("loginInfo").textContent = "";
+    if (!email || !password) { $("loginErr").textContent = "請輸入 email 和密碼。"; return; }
+    const btn = $("loginSubmit");
+    btn.disabled = true;
+    try {
+      if (mode === "in") {
+        chk(await sb.auth.signInWithPassword({ email, password }));
+      } else {
+        const res = await sb.auth.signUp({ email, password });
+        if (res.error) throw res.error;
+        if (!res.data || !res.data.session)
+          $("loginInfo").textContent = "已寄出確認信，請到信箱點連結，回來再登入。";
+      }
+    } catch (e) {
+      $("loginErr").textContent = authErr(e);
+    } finally { btn.disabled = false; }
+  };
+  $("logoutBtn").onclick = async () => {
+    try { await sb.auth.signOut(); } catch (e) { toast("登出失敗：" + errText(e)); }
+  };
+
+  function setSession(session) {
+    const uid = session && session.user ? session.user.id : null;
+    if (booted && uid === userId) return;
+    if (userId && uid && uid !== userId) stopAll();
+    booted = true;
+    if (uid) {
+      userId = uid;
+      $("logoutBtn").hidden = false;
+      $("logoutBtn").title = session.user.email || "";
+      closeLogin();
+      renderSide();
+      subscribe();
+      refresh().catch(() => {});
+    } else {
+      userId = null;
+      stopAll();
+      openLogin();
+    }
+  }
+  function stopAll() {
+    unsubscribe();
+    ["editDlg", "dlg", "delDlg", "lb"].forEach((id) => { if ($(id).open) $(id).close(); });
+    editing = null; deleting = null;
+    map.closePopup();
+    markers.forEach((mk, id) => removeMarker(id));
+    cafes.clear(); photosBy = new Map(); urlCache.clear();
+    loaded = false; fitted = false;
+    $("logoutBtn").hidden = true;
+    showStatus("");
+    renderSide();
+  }
+
+  // ── 編輯：日期 / 心得 / 照片 ───────────────────────────────────────
+  let editing = null;
+  function drawThumbs() {
+    const box = $("editThumbs");
+    box.textContent = "";
+    const add = (url, cls, onRemove) => {
+      const d = document.createElement("div");
+      d.className = "thumb " + cls;
+      const im = document.createElement("img"); im.src = url; im.alt = "";
+      const x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.title = "移除"; x.setAttribute("aria-label", "移除這張照片");
+      x.onclick = onRemove;
+      d.append(im, x);
+      box.appendChild(d);
+    };
+    editing.existing.filter((p) => !editing.removed.has(p.pid) && p.url)
+      .forEach((p) => add(p.url, "", () => { editing.removed.add(p.pid); drawThumbs(); }));
+    editing.added.forEach((p) => add(p.url, "new", () => {
+      URL.revokeObjectURL(p.url);
+      editing.added.splice(editing.added.indexOf(p), 1);
+      drawThumbs();
+    }));
+  }
+  function openEdit(id, fresh) {
+    const c = cafes.get(id);
+    if (!c) return;
+    editing = {
+      id, removed: new Set(), added: [],
+      existing: (photosBy.get(id) || []).map((p) => ({ pid: p.id, url: urlOf(p.thumb) })),
+    };
+    $("editTitle").textContent = "編輯：" + c.name;
+    $("editDate").value = /^\d{4}-\d{2}-\d{2}$/.test(c.date) ? c.date : (fresh ? todayStr() : "");
+    $("note").value = c.note || "";
+    $("editErr").textContent = "";
+    $("busy").textContent = "";
+    $("editFiles").value = "";
+    $("editSave").disabled = false;
+    drawThumbs();
+    map.closePopup();
+    $("editDlg").showModal();
+  }
+  function closeEdit() {
+    if (editing) editing.added.forEach((p) => URL.revokeObjectURL(p.url));
+    editing = null;
+    $("editDlg").close();
+  }
+  $("editFiles").onchange = async (ev) => {
+    const files = Array.from(ev.target.files || []);
+    ev.target.value = "";
+    if (!files.length || !editing) return;
+    $("editErr").textContent = "";
+    let n = 0;
+    for (const f of files) {
+      $("busy").textContent = `處理照片中… ${++n}/${files.length}`;
+      try {
+        const { full, thumb } = await makeBlobs(f);
+        if (!editing) return;
+        editing.added.push({ full, thumb, url: URL.createObjectURL(thumb), done: false });
+        drawThumbs();
+      } catch (e) {
+        $("editErr").textContent = e.message;
+      }
+    }
+    $("busy").textContent = "";
+  };
+  $("editCancel").onclick = closeEdit;
+  $("editSave").onclick = async () => {
+    if (!editing) return;
+    const ed = editing, id = ed.id;
+    const btn = $("editSave");
+    btn.disabled = true;
+    $("editErr").textContent = "";
+    try {
+      for (const pid of Array.from(ed.removed)) { await removePhoto(pid); ed.removed.delete(pid); }
+      const todo = ed.added.filter((p) => !p.done);
+      let n = 0;
+      for (const p of todo) {
+        $("busy").textContent = `上傳照片 ${++n}/${todo.length}…`;
+        await uploadPhoto(id, p.full, p.thumb);
+        p.done = true;
+      }
+      $("busy").textContent = "";
+      await saveDateNote(id, cleanDate($("editDate").value), $("note").value.trim().slice(0, 600));
+      await refresh();
+    } catch (e) {
+      $("busy").textContent = "";
+      $("editErr").textContent = "儲存失敗：" + errText(e);
+      btn.disabled = false;
+      return;
+    }
+    closeEdit();
+    const mk = markers.get(id);
+    if (mk) mk.openPopup();
+    toast("已儲存");
+  };
+
+  // ── 刪除 ──────────────────────────────────────────────────────────
+  let deleting = null;
+  function askDelete(id) {
+    const c = cafes.get(id);
+    if (!c) return;
+    deleting = id;
+    $("delText").textContent = `「${c.name}」的日期、心得和你們上傳的照片都會一起刪除，無法復原。兩個人看到的地圖都會少掉這間店。`;
+    $("delErr").textContent = "";
+    $("delOk").disabled = false;
+    $("delDlg").showModal();
+  }
+  $("delCancel").onclick = () => { deleting = null; $("delDlg").close(); };
+  $("delOk").onclick = async () => {
+    const id = deleting;
+    if (!id) return;
+    $("delOk").disabled = true;
+    try {
+      await removeCafe(id);
+      await refresh();
+    } catch (e) {
+      $("delErr").textContent = "刪除失敗：" + errText(e);
+      $("delOk").disabled = false;
+      return;
+    }
+    deleting = null;
+    $("delDlg").close();
+    map.closePopup();
+    toast("已刪除");
+  };
+
+  // ── 新增店家 / 匯入備份 ───────────────────────────────────────────
+  function fromMapsUrl(u) {
+    if (/^https?:\/\/(maps\.app\.goo\.gl|goo\.gl|g\.co)\b/i.test(u))
+      throw new Error("這是 Google 地圖的短網址，網頁沒辦法展開它。請先在瀏覽器打開，再複製網址列裡那串很長的網址。");
+    if (!/^https?:\/\/([a-z0-9-]+\.)*google\.[a-z.]+\/maps\//i.test(u))
+      throw new Error("這不是 Google 地圖的網址：" + u.slice(0, 60));
+    const m = /\/maps\/place\/([^/@?]+)/.exec(u);
+    if (!m) throw new Error("網址裡找不到店名，請在 Google 地圖點進「店家」頁面後再複製網址。");
+    let name;
+    try { name = decodeURIComponent(m[1].replace(/\+/g, " ")).trim(); } catch (e) { name = m[1]; }
+    let c = /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/.exec(u);
+    if (!c) c = /@(-?\d+\.\d+),(-?\d+\.\d+)/.exec(u);
+    if (!c) throw new Error("網址裡找不到座標：" + name);
+    return normalize({ name, lat: Number(c[1]), lng: Number(c[2]), maps_url: u.split("?")[0] });
+  }
+  function parseUrls(text) {
+    const urls = text.split(/\s+/).filter(Boolean);
+    if (!urls.every((x) => /^https?:\/\//i.test(x))) throw new Error("網址和 JSON 請分開貼，不要混在一起。");
+    return urls.map(fromMapsUrl);
+  }
+  function parsePasted(text) {
+    const cleaned = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+    if (!cleaned) throw new Error("還沒有貼上內容。");
+    let data;
+    try { data = JSON.parse(cleaned); }
+    catch (e) { throw new Error("不是有效的 JSON，請確認是整段完整複製（含最外層的 { } ）。"); }
+    return (Array.isArray(data) ? data : [data]).map(normalize);
+  }
+
+  let pendingFile = "";
+  $("importFile").onchange = (ev) => {
+    const f = ev.target.files && ev.target.files[0];
+    ev.target.value = "";
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => { pendingFile = String(r.result || ""); $("importName").textContent = `已選擇：${f.name}（${Math.max(1, Math.round(f.size / 1024))} KB）`; $("err").textContent = ""; };
+    r.onerror = () => { $("err").textContent = "讀不到這個檔案。"; };
+    r.readAsText(f);
+  };
+  $("addBtn").onclick = () => {
+    $("err").textContent = ""; $("paste").value = ""; pendingFile = ""; $("importName").textContent = "";
+    $("save").disabled = false;
+    $("dlg").showModal();
+    $("paste").focus();
+  };
+  $("cancel").onclick = () => $("dlg").close();
+  $("save").onclick = async () => {
+    const btn = $("save");
+    try {
+      if (!userId) throw new Error("請先登入。");
+      if (!loaded) throw new Error("店家資料還在讀取，請等幾秒再按一次。");
+      const raw = (pendingFile || $("paste").value).trim();
+      const fromUrl = /^https?:\/\//i.test(raw);
+      const incoming = fromUrl ? parseUrls(raw) : parsePasted(raw);
+      btn.disabled = true;
+      $("err").textContent = "";
+      const known = new Map(cafes);
+      const justNew = fromUrl && incoming.length === 1 && !known.has(docIdOf(incoming[0]));
+      let skippedPhotos = 0, failedPhotos = 0;
+      for (const inc of incoming) {
+        const id = docIdOf(inc);
+        const merged = mergeCafe(known.get(id), inc);
+        await saveCafe(id, toDoc(merged));
+        known.set(id, merged);
+        if (inc.myPhotos.length) {
+          if ((photosBy.get(id) || []).length) skippedPhotos += inc.myPhotos.length;
+          else {
+            for (const d of inc.myPhotos) {
+              try { const b = await makeBlobs(dataURLToBlob(d)); await uploadPhoto(id, b.full, b.thumb); }
+              catch (e) { failedPhotos++; }
+            }
+          }
+        }
+      }
+      await refresh();
+      $("dlg").close();
+      const last = incoming[incoming.length - 1];
+      map.flyTo([last.lat, last.lng], 16, { duration: 0.8 });
+      if (justNew) {
+        openEdit(docIdOf(last), true);
+        toast("已加入地圖，補上日期、心得和照片吧");
+        return;
+      }
+      setTimeout(() => { const mk = markers.get(docIdOf(last)); if (mk) mk.openPopup(); }, 900);
+      let msg = `已加入 ${incoming.length} 間`;
+      if (skippedPhotos) msg += `，已有照片的店家略過 ${skippedPhotos} 張備份照片`;
+      if (failedPhotos) msg += `，${failedPhotos} 張照片沒能上傳`;
+      toast(msg);
+    } catch (e) {
+      $("err").textContent = errText(e);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
+  // ── 匯出備份（含照片）/ 清單開關 ──────────────────────────────────
+  $("exportBtn").onclick = async () => {
+    const list = sortedCafes();
+    if (!list.length) { toast("目前沒有資料可匯出"); return; }
+    try {
+      const out = [];
+      let n = 0;
+      for (const { id, c } of list) {
+        toast(`準備備份中… ${++n}/${list.length}`);
+        const my = [];
+        for (const p of photosBy.get(id) || []) {
+          try {
+            const res = await sb.storage.from(BUCKET).download(p.path);
+            if (!res.error && res.data) my.push(await blobToDataURL(res.data));
+          } catch (e) { /* 這張讀不到就略過 */ }
+        }
+        out.push(Object.assign(toDoc(c), { myPhotos: my }));
+      }
+      const blob = new Blob([JSON.stringify(out, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "cafes_backup.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      toast("備份完成");
+    } catch (e) {
+      toast("匯出失敗：" + errText(e));
+    }
+  };
+  $("listBtn").onclick = () => $("side").classList.toggle("open");
+
+  // ── 啟動 ──────────────────────────────────────────────────────────
+  renderSide();
+  if (!cfgOk) {
+    $("side").innerHTML = '<div class="empty"><strong>還沒設定 Supabase</strong>請打開 config.js，填入 Project URL 和 publishable key，存檔後重新整理。</div>';
+    showStatus("尚未設定 Supabase：config.js 裡的 SUPABASE_URL 和 SUPABASE_KEY 還是範例內容。");
+    $("addBtn").disabled = true; $("exportBtn").disabled = true;
+    return;
+  }
+  if (!window.supabase || !window.supabase.createClient) {
+    showStatus("Supabase 程式庫載入失敗，請確認 vendor/supabase.js 有一起上傳。");
+    return;
+  }
+  sb = window.supabase.createClient(cfgUrl, cfgKey);
+  // 在這個回呼裡直接呼叫 Supabase 可能卡住，所以延後一拍再處理
+  sb.auth.onAuthStateChange((ev, session) => { setTimeout(() => setSession(session), 0); });
+  sb.auth.getSession().then((r) => setSession(r.data && r.data.session))
+    .catch((e) => { showStatus(errText(e)); booted = true; openLogin(); });
+})();
+</script>
+</body>
+</html>
